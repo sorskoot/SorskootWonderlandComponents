@@ -16,8 +16,14 @@
     "types": "./dist/index.d.ts",
     "type": "module",
     "exports": {
-        ".": "./dist/index.js",
-        "./atomECS": "./dist/atomECS/index.js",
+        ".": {
+            "types": "./dist/index.d.ts",
+            "default": "./dist/index.js"
+        },
+        "./atomECS": {
+            "types": "./dist/AtomECS/index.d.ts",
+            "default": "./dist/AtomECS/index.js"
+        },
         "./react": {
             "types": "./dist/ui/index.d.ts",
             "default": "./dist/ui/index.js"
@@ -31,6 +37,8 @@
         "build:tools": "tsc -p tsconfig-tools.json",
         "build:code": "tsc",
         "build:watch": "tsc --watch",
+        "test": "npm run build && node --test \"test/**/*.test.mjs\"",
+        "check:package": "node scripts/check-package.mjs",
         "format": "prettier --write \"**/*.{js,jsx,ts,tsx,json,css,md}\"",
         "prepack": "npm run build"
     },
@@ -49,14 +57,14 @@
     "author": "Timmy Kokke / Sorskoot",
     "license": "MIT",
     "dependencies": {
+        "cbor2": "^2.0.1",
         "gl-matrix": "^3.4.3"
     },
     "devDependencies": {
         "@types/react": "^19.1.1",
         "react": "^19.1.0",
         "typescript": "^5.6.3",
-        "@types/node": "^22.10.5",
-        "cbor2": "^2.0.1"
+        "@types/node": "^22.10.5"
     },
     "peerDependencies": {
         "@wonderlandengine/api": ">=1.4.0",
