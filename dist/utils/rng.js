@@ -3,12 +3,30 @@
  * Alea is licensed according to the http://en.wikipedia.org/wiki/MIT_License.
  */
 const FRAC = 2.3283064365386963e-10; /* 2^-32 */
+const MULTIPLIER = 2091639;
+/** The carry is the integer part of MULTIPLIER * s0 + c * FRAC, so it stays below this. */
+const CARRY_LIMIT = MULTIPLIER;
+/**
+ * Seeded pseudorandom number generator.
+ *
+ * A new instance starts from a random seed, so it produces values without an explicit
+ * call to {@link RNG.setSeed}. Call `setSeed` for a deterministic, replayable sequence.
+ *
+ * Replay note: the sequence of `getUniform()` for a given seed is stable, but helpers
+ * that consume it (such as `getItems`) may draw a different number of values between
+ * versions when their sampling algorithm changes, which changes later values too.
+ */
 export class RNG {
     _seed = 0;
     _s0 = 0;
     _s1 = 0;
     _s2 = 0;
     _c = 0;
+    constructor() {
+        // An all-zero state never advances: every draw would be 0 and samplers that
+        // reject 0 (getNormal) would loop forever. Start from a random valid state.
+        this.setSeed(Math.floor(Math.random() * 0xffffffff) + 1);
+    }
     getSeed() {
         return this._seed;
     }
@@ -31,7 +49,7 @@ export class RNG {
      * @returns Pseudorandom value [0,1), uniformly distributed
      */
     getUniform() {
-        let t = 2091639 * this._s0 + this._c * FRAC;
+        let t = MULTIPLIER * this._s0 + this._c * FRAC;
         this._s0 = this._s1;
         this._s1 = this._s2;
         this._c = t | 0;
@@ -41,12 +59,22 @@ export class RNG {
     /**
      * @param {number} lowerBound The lower end of the range to return a value from, inclusive
      * @param {number} upperBound The upper end of the range to return a value from, inclusive
-     * @returns Pseudorandom value [lowerBound, upperBound], using ROT.RNG.getUniform() to distribute the value
+     * @returns Pseudorandom value [lowerBound, upperBound], using RNG.getUniform() to distribute the value
      */
     getUniformInt(lowerBound, upperBound) {
         let max = Math.max(lowerBound, upperBound);
         let min = Math.min(lowerBound, upperBound);
         return Math.floor(this.getUniform() * (max - min + 1)) + min;
+    }
+    /**
+     * @param {number} lowerBound The lower end of the range to return a value from, inclusive
+     * @param {number} upperBound The upper end of the range to return a value from, inclusive
+     * @returns Pseudorandom value [lowerBound, upperBound], using RNG.getUniform() to distribute the value
+     */
+    getUniformFloat(lowerBound, upperBound) {
+        let max = Math.max(lowerBound, upperBound);
+        let min = Math.min(lowerBound, upperBound);
+        return this.getUniform() * (max - min) + min;
     }
     /**
      * @param mean Mean value
@@ -80,23 +108,20 @@ export class RNG {
         return array[Math.floor(this.getUniform() * array.length)];
     }
     /**
-     * Gets random unique items from an array
+     * Gets random unique items from an array. Duplicate values (compared with
+     * SameValueZero, so repeated object references count once) are only returned once.
      * @param array the array to get items from
-     * @param amount the amount of items to get
-     * @returns the random item; null if the array is empty
+     * @param amount the amount of items to get; capped at the number of unique values
+     * @returns the randomly picked unique items; an empty array if there are none
      */
     getItems(array, amount) {
-        if (!array.length) {
+        const unique = Array.from(new Set(array));
+        const count = Math.min(Math.max(Math.floor(amount) || 0, 0), unique.length);
+        if (count === 0) {
             return [];
         }
-        if (amount > array.length) {
-            amount = array.length;
-        }
-        const result = new Set();
-        while (result.size < amount) {
-            result.add(array[Math.floor(this.getUniform() * array.length)]);
-        }
-        return Array.from(result);
+        this.shuffleArray(unique);
+        return unique.slice(0, count);
     }
     /**
      * @param {Array} array Array to randomize
@@ -163,8 +188,28 @@ export class RNG {
     }
     /**
      * Set a previously retrieved state.
+     * @throws Error when the state is not a valid Alea state: three fractions in [0, 1)
+     * followed by an integer carry in [0, CARRY_LIMIT), and not all zero (a state that
+     * never advances).
      */
     setState(state) {
+        if (state.length < 4) {
+            throw new Error('RNG.setState: state must contain four values');
+        }
+        // Check indices explicitly: every() and similar skip holes in sparse arrays.
+        for (let i = 0; i < 3; i++) {
+            const v = state[i];
+            if (typeof v !== 'number' || !(v >= 0 && v < 1)) {
+                throw new Error(`RNG.setState: state[${i}] must be a number in [0, 1)`);
+            }
+        }
+        const carry = state[3];
+        if (!Number.isInteger(carry) || carry < 0 || carry >= CARRY_LIMIT) {
+            throw new Error(`RNG.setState: state[3] must be an integer in [0, ${CARRY_LIMIT})`);
+        }
+        if (state[0] === 0 && state[1] === 0 && state[2] === 0 && carry === 0) {
+            throw new Error('RNG.setState: an all-zero state is invalid');
+        }
         this._s0 = state[0];
         this._s1 = state[1];
         this._s2 = state[2];

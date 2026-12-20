@@ -32,5 +32,10 @@ export declare class CoroutineManager {
     private nextId;
     addCoroutine(coroutine: Coroutine): number;
     stopCoroutine(id: number): void;
+    /**
+     * Advances every coroutine that was running when the update started. Coroutines
+     * added during this update first advance on the next update; coroutines stopped
+     * during this update are not advanced.
+     */
     update(deltaTime: number): void;
 }

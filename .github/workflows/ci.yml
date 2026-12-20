@@ -1,0 +1,22 @@
+name: CI
+
+on:
+    push:
+        branches: [master]
+    pull_request:
+
+jobs:
+    test:
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 22
+                  cache: npm
+            - run: npm ci
+            # Builds both TypeScript targets, then runs the regression tests.
+            - run: npm test
+            # Packs the library and installs it into a clean consumer on Linux
+            # (case-sensitive paths): all exports, types, React optionality and the CLI.
+            - run: npm run check:package

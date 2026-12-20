@@ -39,24 +39,41 @@ export class TimerController extends Component {
     update(dt: number) {
         this._gameTime += dt;
 
-        // Check for callbacks that need to be executed
-        if (this._schedules.size > 0) {
-            const toRemove: number[] = [];
+        if (this._schedules.size === 0) {
+            return;
+        }
 
-            // Check all scheduled callbacks
-            this._schedules.forEach((schedule, id) => {
-                if (this._gameTime >= schedule.trigger) {
-                    // Execute the callback
-                    schedule.callback();
-                    // Mark for removal
-                    toRemove.push(id);
-                }
-            });
+        // Snapshot the callbacks that are due at the start of this frame. Callbacks
+        // scheduled while running (even with a zero delay) wait for the next update,
+        // so a self-rescheduling callback runs at most once per frame.
+        const due: number[] = [];
+        this._schedules.forEach((schedule, id) => {
+            if (this._gameTime >= schedule.trigger) {
+                due.push(id);
+            }
+        });
 
-            // Remove executed callbacks
-            toRemove.forEach((id) => {
-                this._schedules.delete(id);
-            });
+        const errors: unknown[] = [];
+        for (const id of due) {
+            const schedule = this._schedules.get(id);
+            // Skip callbacks that an earlier callback unscheduled this frame.
+            if (!schedule) {
+                continue;
+            }
+            // Remove before running, so a throwing callback is never replayed.
+            this._schedules.delete(id);
+            try {
+                schedule.callback();
+            } catch (error) {
+                errors.push(error);
+            }
+        }
+
+        if (errors.length === 1) {
+            throw errors[0];
+        }
+        if (errors.length > 1) {
+            throw new AggregateError(errors, 'TimerController: scheduled callbacks failed');
         }
     }
 

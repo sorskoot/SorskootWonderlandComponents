@@ -37,8 +37,17 @@ export class CoroutineManager {
     stopCoroutine(id) {
         this.coroutines.delete(id);
     }
+    /**
+     * Advances every coroutine that was running when the update started. Coroutines
+     * added during this update first advance on the next update; coroutines stopped
+     * during this update are not advanced.
+     */
     update(deltaTime) {
-        for (const [id, coroutine] of this.coroutines.entries()) {
+        const running = Array.from(this.coroutines.entries());
+        for (const [id, coroutine] of running) {
+            if (this.coroutines.get(id) !== coroutine) {
+                continue;
+            }
             if (!coroutine.update(deltaTime)) {
                 this.coroutines.delete(id);
             }

@@ -8,7 +8,11 @@ export class SorskootLogger {
         if (typeof DEBUG !== 'undefined') {
             this.debugFlagPresent = true;
         }
-        if (!WL_EDITOR && window.location.href.includes('sorskoot_debugger')) {
+        const inEditor = typeof WL_EDITOR !== 'undefined' && !!WL_EDITOR;
+        if (!inEditor &&
+            typeof window !== 'undefined' &&
+            typeof window.location?.href === 'string' &&
+            window.location.href.includes('sorskoot_debugger')) {
             this.debugFlagPresent = true;
         }
         var r = 'border-radius: 8px; padding: 2px 4px; color: white;';
