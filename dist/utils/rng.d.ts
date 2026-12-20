@@ -83,7 +83,9 @@ export declare class RNG {
     shuffleArray<T>(array: T[]): void;
     /**
      * Set a previously retrieved state.
-     * @throws Error when the state is malformed or all zero (a state that never advances).
+     * @throws Error when the state is not a valid Alea state: three fractions in [0, 1)
+     * followed by an integer carry in [0, CARRY_LIMIT), and not all zero (a state that
+     * never advances).
      */
     setState(state: readonly number[]): this;
     /**

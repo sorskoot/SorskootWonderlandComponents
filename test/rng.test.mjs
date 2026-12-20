@@ -75,8 +75,24 @@ test('getUniform sequence for a known seed is unchanged', () => {
 
 test('setState rejects an all-zero or malformed state', () => {
     assert.throws(() => new RNG().setState([0, 0, 0, 0]), /all-zero/);
-    assert.throws(() => new RNG().setState([1, 2]), /four finite numbers/);
-    assert.throws(() => new RNG().setState([NaN, 0, 0, 1]), /four finite numbers/);
+    assert.throws(() => new RNG().setState([1, 2]), /four values/);
+    assert.throws(() => new RNG().setState(new Array(4)), /state\[0\]/);
+    assert.throws(() => new RNG().setState([0.1, , 0.3, 1]), /state\[1\]/);
+    assert.throws(() => new RNG().setState([NaN, 0, 0, 1]), /state\[0\]/);
+    assert.throws(() => new RNG().setState([1.5, 0, 0, 1]), /state\[0\]/);
+    assert.throws(() => new RNG().setState([0.1, 0.2, -0.3, 1]), /state\[2\]/);
+    // A fractional carry collapses to an all-zero state on the first draw.
+    assert.throws(() => new RNG().setState([0, 0, 0, Number.MIN_VALUE]), /state\[3\]/);
+    assert.throws(() => new RNG().setState([0.1, 0.2, 0.3, -1]), /state\[3\]/);
+    assert.throws(() => new RNG().setState([0.1, 0.2, 0.3, 2091639]), /state\[3\]/);
+});
+
+test('states produced by the generator are accepted', () => {
+    const r = new RNG().setSeed(3);
+    for (let i = 0; i < 1000; i++) {
+        r.getUniform();
+        new RNG().setState(r.getState());
+    }
 });
 
 test('getState/setState and clone round-trip', () => {

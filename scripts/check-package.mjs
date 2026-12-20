@@ -12,20 +12,43 @@ import path from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const repo = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const isWindows = process.platform === 'win32';
-const npm = isWindows ? 'npm.cmd' : 'npm';
-const npx = isWindows ? 'npx.cmd' : 'npx';
 
-function run(command, args, cwd) {
-    console.log(`> ${command} ${args.join(' ')}`);
-    return execFileSync(command, args, {
+/**
+ * Finds npm's JavaScript entry point so npm can be run with `node` directly. Running the
+ * npm/npx .cmd shims on Windows needs a shell, which joins arguments unquoted and splits
+ * paths that contain spaces.
+ */
+function findNpmCli() {
+    const candidates = [];
+    if (process.env.npm_execpath?.endsWith('.js')) {
+        candidates.push(process.env.npm_execpath);
+    }
+    const nodeDir = path.dirname(process.execPath);
+    candidates.push(
+        path.join(nodeDir, 'node_modules', 'npm', 'bin', 'npm-cli.js'),
+        path.join(nodeDir, '..', 'lib', 'node_modules', 'npm', 'bin', 'npm-cli.js')
+    );
+    const found = candidates.find((candidate) => fs.existsSync(candidate));
+    if (!found) {
+        throw new Error(`cannot find npm-cli.js; looked in:\n${candidates.join('\n')}`);
+    }
+    return found;
+}
+
+const npmCli = findNpmCli();
+
+/** Runs `node <args>` without a shell, so every argument reaches it unmodified. */
+function node(args, cwd) {
+    console.log(`> node ${args.join(' ')}`);
+    return execFileSync(process.execPath, args, {
         cwd,
         stdio: ['ignore', 'pipe', 'inherit'],
         encoding: 'utf8',
-        // .cmd shims need a shell on Windows; node itself is run directly so that
-        // inline scripts are passed through unmodified.
-        shell: isWindows && command !== process.execPath,
     });
+}
+
+function npm(args, cwd) {
+    return node([npmCli, ...args], cwd);
 }
 
 function step(name, fn) {
@@ -33,18 +56,15 @@ function step(name, fn) {
     fn();
 }
 
-const work = fs.mkdtempSync(path.join(os.tmpdir(), 'wonderland-components-check-'));
+// The space in the name keeps argument quoting honest on every platform.
+const work = fs.mkdtempSync(path.join(os.tmpdir(), 'wonderland components check-'));
 let failed = false;
 
 try {
     let tarball;
     step('Build and pack', () => {
-        run(npm, ['run', 'build'], repo);
-        const output = run(
-            npm,
-            ['pack', '--json', '--ignore-scripts', '--pack-destination', work],
-            repo
-        );
+        npm(['run', 'build'], repo);
+        const output = npm(['pack', '--json', '--ignore-scripts', '--pack-destination', work], repo);
         // npm 10 reports an array; newer versions an object keyed by package name.
         const report = JSON.parse(output);
         const info = Array.isArray(report) ? report[0] : Object.values(report)[0];
@@ -84,8 +104,7 @@ try {
             path.join(consumer, 'package.json'),
             JSON.stringify({name: 'consumer', private: true, type: 'module'}, null, 2)
         );
-        run(
-            npm,
+        npm(
             [
                 'install',
                 '--no-audit',
@@ -109,7 +128,7 @@ try {
             new ecs.AtomEntity();
             console.log('runtime imports ok');
         `;
-        console.log(run(process.execPath, ['--input-type=module', '-e', script], consumer));
+        console.log(node(['--input-type=module', '-e', script], consumer));
     });
 
     step('Type check a TypeScript consumer', () => {
@@ -143,7 +162,7 @@ try {
                 '',
             ].join('\n')
         );
-        run(npx, ['tsc', '-p', '.'], consumer);
+        npm(['exec', '--no', '--', 'tsc', '-p', '.'], consumer);
         console.log('type check ok');
     });
 
@@ -155,7 +174,7 @@ try {
             path.join(input, 'level.json'),
             JSON.stringify({name: 'level', items: [1, 2, {nested: true}]})
         );
-        run(npx, ['--no-install', 'cbor-encode', input, output], consumer);
+        npm(['exec', '--no', '--', 'cbor-encode', input, output], consumer);
         if (!fs.existsSync(path.join(output, 'level.bin'))) {
             throw new Error('cbor-encode did not write level.bin');
         }
@@ -163,13 +182,13 @@ try {
     });
 
     step('React entry with React installed', () => {
-        run(npm, ['install', '--no-audit', '--no-fund', '--legacy-peer-deps', 'react@^19'], consumer);
+        npm(['install', '--no-audit', '--no-fund', '--legacy-peer-deps', 'react@^19'], consumer);
         const script = `
             const ui = await import('@sorskoot/wonderland-components/react');
             if (typeof ui.useMemoMaterial !== 'function') throw new Error('react: useMemoMaterial missing');
             console.log('react entry ok');
         `;
-        console.log(run(process.execPath, ['--input-type=module', '-e', script], consumer));
+        console.log(node(['--input-type=module', '-e', script], consumer));
     });
 } catch (error) {
     failed = true;

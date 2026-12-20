@@ -4,6 +4,9 @@
  */
 
 const FRAC = 2.3283064365386963e-10; /* 2^-32 */
+const MULTIPLIER = 2091639;
+/** The carry is the integer part of MULTIPLIER * s0 + c * FRAC, so it stays below this. */
+const CARRY_LIMIT = MULTIPLIER;
 
 /**
  * Seeded pseudorandom number generator.
@@ -56,7 +59,7 @@ export class RNG {
      * @returns Pseudorandom value [0,1), uniformly distributed
      */
     getUniform() {
-        let t = 2091639 * this._s0 + this._c * FRAC;
+        let t = MULTIPLIER * this._s0 + this._c * FRAC;
         this._s0 = this._s1;
         this._s1 = this._s2;
         this._c = t | 0;
@@ -215,16 +218,28 @@ export class RNG {
 
     /**
      * Set a previously retrieved state.
-     * @throws Error when the state is malformed or all zero (a state that never advances).
+     * @throws Error when the state is not a valid Alea state: three fractions in [0, 1)
+     * followed by an integer carry in [0, CARRY_LIMIT), and not all zero (a state that
+     * never advances).
      */
     setState(state: readonly number[]) {
-        if (
-            state.length < 4 ||
-            !state.slice(0, 4).every((v) => typeof v === 'number' && Number.isFinite(v))
-        ) {
-            throw new Error('RNG.setState: state must contain four finite numbers');
+        if (state.length < 4) {
+            throw new Error('RNG.setState: state must contain four values');
         }
-        if (state[0] === 0 && state[1] === 0 && state[2] === 0 && state[3] === 0) {
+        // Check indices explicitly: every() and similar skip holes in sparse arrays.
+        for (let i = 0; i < 3; i++) {
+            const v = state[i];
+            if (typeof v !== 'number' || !(v >= 0 && v < 1)) {
+                throw new Error(`RNG.setState: state[${i}] must be a number in [0, 1)`);
+            }
+        }
+        const carry = state[3];
+        if (!Number.isInteger(carry) || carry < 0 || carry >= CARRY_LIMIT) {
+            throw new Error(
+                `RNG.setState: state[3] must be an integer in [0, ${CARRY_LIMIT})`
+            );
+        }
+        if (state[0] === 0 && state[1] === 0 && state[2] === 0 && carry === 0) {
             throw new Error('RNG.setState: an all-zero state is invalid');
         }
         this._s0 = state[0];
