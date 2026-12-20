@@ -85,6 +85,10 @@ or inject directly into a property:
     private declare _myComponent: MyComponent;
 ```
 
+### Design decisions
+
+Intended behaviors and the reasoning behind them are recorded as architectural decision records in [`docs/decisions`](docs/decisions/README.md).
+
 ### Utilities
 
 The library also includes various utility classes for:

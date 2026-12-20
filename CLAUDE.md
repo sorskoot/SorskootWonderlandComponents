@@ -30,6 +30,10 @@ node --test test/rng.test.mjs
 - Prettier settings: 4-space indent, single quotes, `printWidth` 92, `bracketSpacing: false` (`{Foo}`, not `{ Foo }`), ES5 trailing commas.
 - ESLint rules worth following anyway: `curly` is required, no commented-out code, no inferrable type annotations, PascalCase enums.
 
+## Decisions
+
+Architectural decisions are recorded as MADR files in [`docs/decisions/`](docs/decisions/README.md) (see ADR-0001). Before changing public behavior, check the decision log: an accepted ADR describes the intended behavior and must be followed. When a change involves a new choice about public behavior, compatibility or process, add an ADR from `docs/decisions/adr-template.md` and a row to the log in the same change. Never rewrite an accepted ADR; supersede it with a new one.
+
 ## Release flow
 
 - `dist/` is **committed**. Rebuild and commit `dist/` together with `src/` changes so the two stay in sync.
