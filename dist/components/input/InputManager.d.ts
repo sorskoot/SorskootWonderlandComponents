@@ -30,6 +30,9 @@ export declare enum KeyType {
 /**
  * Manages input from various sources including touch and key presses
  * Implements the Singleton pattern for global access
+ *
+ * Touch input tracks a single pointer: the `pointerIndex` parameters of the touch
+ * queries are currently ignored and every query reads the last recorded touch.
  */
 export declare class InputManager {
     private static _instance;
@@ -86,7 +89,8 @@ export declare class InputManager {
      */
     getKeyStatus(action: KeyType): KeyEventType | undefined;
     /**
-     * Records a key event
+     * Records the state of a key for the current frame. Recording `None` clears it, so a
+     * released key stops reading as Released (ADR-0004).
      * @param key The key that was acted upon
      * @param event The type of event that occurred
      */

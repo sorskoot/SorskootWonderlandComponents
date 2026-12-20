@@ -100,14 +100,25 @@ export declare class SimpleAnimationBase extends Component {
      * Update method called every frame.
      * Handles the animation timing and calls onLerpUpdate with the current lerp value.
      *
+     * Time is carried across boundaries: time left over after the start delay, a loop
+     * or a ping-pong turn counts toward the next segment. When a `Once` animation
+     * completes, the final pose is applied before the completion callback runs.
+     *
      * @param deltaTime - Time in seconds since the last frame
      */
     update(deltaTime: number): void;
     /**
+     * Applies the configured easing method to a normalized value.
+     * @private
+     */
+    private _ease;
+    /**
      * Start or restart the animation
      *
-     * @param onComplete - Optional callback function that will be called when the animation completes
+     * @param onComplete - Optional callback function that will be called when the animation
+     * completes, after the final pose has been applied. It may restart the animation.
      * @returns Reference to this component for method chaining
+     * @throws Error when `duration` is not greater than 0
      */
     startLerp(onComplete?: () => void): SimpleAnimationBase;
     /**

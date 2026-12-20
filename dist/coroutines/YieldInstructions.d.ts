@@ -9,7 +9,8 @@ export declare function waitForSeconds(seconds: number): Generator<undefined, vo
  */
 export declare function waitForCondition(conditionFn: () => boolean): Generator<undefined, void, unknown>;
 /**
- * Waits for a promise to resolve before continuing.
+ * Waits for a promise to settle before continuing. Returns the resolved value, or throws
+ * the rejection reason (whatever it is, including falsy values such as `false` or `0`).
  * @param promise the promise to wait for
  */
 export declare function waitForPromise<T>(promise: Promise<T>): Generator<undefined, T | undefined, unknown>;

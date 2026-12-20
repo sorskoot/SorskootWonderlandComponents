@@ -16,12 +16,36 @@ enum TransitionType {
 }
 
 /**
+ * Error used to reject the promise of a fade that did not complete: it was reversed by a
+ * fade in the opposite direction, or the component was destroyed. See ADR-0002.
+ */
+export class FadeCancelledError extends Error {
+    constructor(message = 'fade-to-black: fade was cancelled') {
+        super(message);
+        this.name = 'FadeCancelledError';
+    }
+}
+
+/** A fade that callers are awaiting. */
+type PendingFade = {
+    promise: Promise<void>;
+    resolve: () => void;
+    reject: (reason: FadeCancelledError) => void;
+};
+
+/**
  * FadeToBlack component
  * 
  * This component fades the screen to black or from black.
  * It needs some setup to make sure the entire screen fades to black.
  * 
- * I usually use a manager to control the flow of the game. 
+ * I usually use a manager to control the flow of the game.
+ *
+ * Overlapping calls (ADR-0002):
+ * - Calling the direction that is already running returns the running fade's promise.
+ * - Calling the opposite direction cancels the running fade, rejecting its promise with
+ *   {@link FadeCancelledError}, and continues from the current alpha at the same speed.
+ * - Destroying the component rejects a pending fade with {@link FadeCancelledError}.
  * 
  * Here a few snippets that might help :P
  ```ts
@@ -75,8 +99,8 @@ export class FadeToBlack extends Component {
     /** Current alpha value */
     private _alphaValue = 1.0;
 
-    /** Promise resolver function */
-    private _resolve: (value: void) => void = () => {};
+    /** The fade callers are currently awaiting, if any */
+    private _pending: PendingFade | null = null;
 
     /**
      * Initialize the component
@@ -129,15 +153,49 @@ export class FadeToBlack extends Component {
     /**
      * Start a transition with the specified type and initial alpha
      * @param type Type of transition to start
-     * @param initialAlpha Initial alpha value
+     * @param initialAlpha Alpha to start from when no fade is running
      * @returns Promise that resolves when transition is complete
      */
     private _startTransition(type: TransitionType, initialAlpha: number): Promise<void> {
+        if (this._transitionInProgress === type && this._pending) {
+            return this._pending.promise;
+        }
+
+        if (this._transitionInProgress === TransitionType.None) {
+            this._alphaValue = initialAlpha;
+        } else {
+            // Reversing: keep the current alpha so the fade continues without a jump.
+            this._settle(new FadeCancelledError('fade-to-black: fade was reversed'));
+        }
+
         this._transitionInProgress = type;
         this._setObjectsActive();
-        this._alphaValue = initialAlpha;
-        this._fadeMaterial.setColor(this.fadeColor);
-        return new Promise<void>((resolve) => (this._resolve = resolve));
+        this._updateMaterialColor();
+
+        let resolve!: () => void;
+        let reject!: (reason: FadeCancelledError) => void;
+        const promise = new Promise<void>((res, rej) => {
+            resolve = res;
+            reject = rej;
+        });
+        this._pending = {promise, resolve, reject};
+        return promise;
+    }
+
+    /**
+     * Settle the pending fade: resolve it, or reject it with the given error.
+     */
+    private _settle(error?: FadeCancelledError): void {
+        const pending = this._pending;
+        this._pending = null;
+        if (!pending) {
+            return;
+        }
+        if (error) {
+            pending.reject(error);
+        } else {
+            pending.resolve();
+        }
     }
 
     /**
@@ -162,26 +220,39 @@ export class FadeToBlack extends Component {
             return;
         }
 
-        // Handle different transition types
+        let finished = false;
         if (this._transitionInProgress === TransitionType.FadeToBlack) {
             this._alphaValue += dt / this.fadeTransitionTime;
             if (this._alphaValue >= 1) {
                 this._alphaValue = 1;
-                this._transitionInProgress = TransitionType.None;
-                this._resolve();
+                finished = true;
             }
-        } else if (this._transitionInProgress === TransitionType.FadeFromBlack) {
+        } else {
             this._alphaValue -= dt / this.fadeTransitionTime;
             if (this._alphaValue <= 0) {
                 this._alphaValue = 0;
-                wlUtils.setActive(this.object, false);
-                this._transitionInProgress = TransitionType.None;
-                this._resolve();
+                finished = true;
             }
         }
 
-        // Update material color with current alpha value
+        // Apply the final alpha before anyone awaiting the fade is notified.
         this._updateMaterialColor();
+
+        if (finished) {
+            if (this._transitionInProgress === TransitionType.FadeFromBlack) {
+                wlUtils.setActive(this.object, false);
+            }
+            this._transitionInProgress = TransitionType.None;
+            this._settle();
+        }
+    }
+
+    /**
+     * Reject a pending fade so callers awaiting it are not left hanging.
+     */
+    onDestroy(): void {
+        this._transitionInProgress = TransitionType.None;
+        this._settle(new FadeCancelledError('fade-to-black: component was destroyed'));
     }
 
     /**

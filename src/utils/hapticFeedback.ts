@@ -10,11 +10,9 @@ import {Object3D} from '@wonderlandengine/api';
 export function hapticFeedback(object: Object3D, strength: number, duration: number) {
     const input = object.getComponent('input');
     if (input && input.xrInputSource) {
-        const gamepad = input.xrInputSource.gamepad;
-        if (gamepad && gamepad.hapticActuators) {
-            const hapticActiator = gamepad.hapticActuators[0];
-            hapticActiator.pulse(strength, duration);
-        }
+        // hapticActuators can be an empty array, so check the actuator itself.
+        const actuator = input.xrInputSource.gamepad?.hapticActuators?.[0];
+        actuator?.pulse(strength, duration);
     }
 }
 
@@ -23,7 +21,7 @@ export function hapticFeedback(object: Object3D, strength: number, duration: num
  */
 export function vibrateDevice(amount: number = 10) {
     // check if the user has interacted with the page
-    if (navigator.userActivation.hasBeenActive) {
+    if (navigator.userActivation?.hasBeenActive) {
         if ('vibrate' in navigator) {
             try {
                 navigator.vibrate(amount);

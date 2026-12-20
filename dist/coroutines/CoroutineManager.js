@@ -21,7 +21,8 @@
  *    this.coroutineManager.update(deltaTime);
  * }
  *
- * To remove the coroutine, call stopCoroutine with the id.
+ * To remove the coroutine, call stopCoroutine with the id. This runs the generator's
+ * `finally` blocks.
  * ```typescript
  * this.coroutineManager.stopCoroutine(id);
  * ```
@@ -34,8 +35,18 @@ export class CoroutineManager {
         this.coroutines.set(id, coroutine);
         return id;
     }
+    /**
+     * Stops a coroutine and removes it. The generator's `return()` is called, so its
+     * `finally` blocks run (ADR-0003); see {@link Coroutine.stop}. Unknown or finished ids
+     * are ignored. The coroutine is removed even if a `finally` block throws.
+     */
     stopCoroutine(id) {
+        const coroutine = this.coroutines.get(id);
+        if (!coroutine) {
+            return;
+        }
         this.coroutines.delete(id);
+        coroutine.stop();
     }
     /**
      * Advances every coroutine that was running when the update started. Coroutines

@@ -19,24 +19,28 @@ export function* waitForCondition(conditionFn) {
     }
 }
 /**
- * Waits for a promise to resolve before continuing.
+ * Waits for a promise to settle before continuing. Returns the resolved value, or throws
+ * the rejection reason (whatever it is, including falsy values such as `false` or `0`).
  * @param promise the promise to wait for
  */
 export function* waitForPromise(promise) {
-    let isResolved = false;
+    let isSettled = false;
+    let isRejected = false;
     let result;
     let error;
     promise.then((res) => {
-        isResolved = true;
+        isSettled = true;
         result = res;
     }, (err) => {
-        isResolved = true;
+        isSettled = true;
+        isRejected = true;
         error = err;
     });
-    while (!isResolved) {
+    while (!isSettled) {
         yield;
     }
-    if (error) {
+    // Track rejection separately: a promise can reject with a falsy reason.
+    if (isRejected) {
         throw error;
     }
     return result;

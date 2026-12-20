@@ -32,6 +32,9 @@ export var KeyType;
 /**
  * Manages input from various sources including touch and key presses
  * Implements the Singleton pattern for global access
+ *
+ * Touch input tracks a single pointer: the `pointerIndex` parameters of the touch
+ * queries are currently ignored and every query reads the last recorded touch.
  */
 export class InputManager {
     static _instance;
@@ -110,14 +113,13 @@ export class InputManager {
         return this._keyStatus.get(action);
     }
     /**
-     * Records a key event
+     * Records the state of a key for the current frame. Recording `None` clears it, so a
+     * released key stops reading as Released (ADR-0004).
      * @param key The key that was acted upon
      * @param event The type of event that occurred
      */
     recordKey(key, event) {
-        if (event !== KeyEventType.None) {
-            this._keyStatus.set(key, event);
-        }
+        this._keyStatus.set(key, event);
     }
     /**
      * Resets all key statuses to None
