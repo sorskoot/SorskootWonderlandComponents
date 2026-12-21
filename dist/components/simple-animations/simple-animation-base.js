@@ -118,77 +118,83 @@ export class SimpleAnimationBase extends Component {
      * Update method called every frame.
      * Handles the animation timing and calls onLerpUpdate with the current lerp value.
      *
+     * Time is carried across boundaries: time left over after the start delay, a loop
+     * or a ping-pong turn counts toward the next segment. When a `Once` animation
+     * completes, the final pose is applied before the completion callback runs.
+     *
      * @param deltaTime - Time in seconds since the last frame
      */
     update(deltaTime) {
         if (!this._isLerping) {
             return;
         }
-        // Handle start delay
+        // Handle start delay, carrying over any time past it.
         if (this._isDelayed) {
             this._delayTimer += deltaTime;
-            if (this._delayTimer >= this.startDelay) {
-                this._isDelayed = false;
+            if (this._delayTimer < this.startDelay) {
+                return;
             }
-            return;
+            deltaTime = this._delayTimer - this.startDelay;
+            this._isDelayed = false;
         }
-        this._elapsedTime += deltaTime * this._direction;
-        this._lerpValue = this._elapsedTime / this.duration;
-        if (this._lerpValue >= 1) {
-            switch (this.style) {
-                case SimpleAnimationStyle.Loop:
-                    this._lerpValue = 0;
-                    this._elapsedTime = 0;
-                    break;
-                case SimpleAnimationStyle.PingPong:
-                    this._lerpValue = 1;
-                    this._direction = -1;
-                    break;
-                default:
-                    this._lerpValue = 1;
-                    this._isLerping = false;
-                    this._notifyComplete();
-                    break;
+        const duration = this.duration;
+        let completed = false;
+        switch (this.style) {
+            case SimpleAnimationStyle.Loop:
+                this._elapsedTime = (this._elapsedTime + deltaTime) % duration;
+                this._lerpValue = this._elapsedTime / duration;
+                break;
+            case SimpleAnimationStyle.PingPong: {
+                // One cycle is forward then backward: 2 * duration.
+                this._elapsedTime = (this._elapsedTime + deltaTime) % (2 * duration);
+                const forward = this._elapsedTime <= duration;
+                this._direction = forward ? 1 : -1;
+                this._lerpValue = forward
+                    ? this._elapsedTime / duration
+                    : 2 - this._elapsedTime / duration;
+                break;
             }
+            default:
+                this._elapsedTime = Math.min(this._elapsedTime + deltaTime, duration);
+                this._lerpValue = this._elapsedTime / duration;
+                completed = this._elapsedTime >= duration;
+                break;
         }
-        else if (this._lerpValue <= 0) {
-            switch (this.style) {
-                case SimpleAnimationStyle.PingPong:
-                    this._lerpValue = 0;
-                    this._direction = 1;
-                    break;
-                default:
-                    this._lerpValue = 0;
-                    this._isLerping = false;
-                    this._notifyComplete();
-                    break;
-            }
+        this.onLerpUpdate(this._ease(this._lerpValue));
+        if (completed) {
+            this._isLerping = false;
+            this._notifyComplete();
         }
-        let easedValue;
+    }
+    /**
+     * Applies the configured easing method to a normalized value.
+     * @private
+     */
+    _ease(value) {
         switch (this.method) {
             case SimpleAnimationLerpType.EaseIn:
-                easedValue = lerp(0, 1, this._lerpValue, Easing.InCubic);
-                break;
+                return lerp(0, 1, value, Easing.InCubic);
             case SimpleAnimationLerpType.EaseOut:
-                easedValue = lerp(0, 1, this._lerpValue, Easing.OutCubic);
-                break;
+                return lerp(0, 1, value, Easing.OutCubic);
             case SimpleAnimationLerpType.EaseInOut:
-                easedValue = lerp(0, 1, this._lerpValue, Easing.InOutCubic);
-                break;
+                return lerp(0, 1, value, Easing.InOutCubic);
             case SimpleAnimationLerpType.Linear:
             default:
-                easedValue = lerp(0, 1, this._lerpValue, Easing.Linear);
-                break;
+                return lerp(0, 1, value, Easing.Linear);
         }
-        this.onLerpUpdate(easedValue);
     }
     /**
      * Start or restart the animation
      *
-     * @param onComplete - Optional callback function that will be called when the animation completes
+     * @param onComplete - Optional callback function that will be called when the animation
+     * completes, after the final pose has been applied. It may restart the animation.
      * @returns Reference to this component for method chaining
+     * @throws Error when `duration` is not greater than 0
      */
     startLerp(onComplete) {
+        if (!(this.duration > 0)) {
+            throw new Error(`${this.constructor.TypeName}: duration must be greater than 0`);
+        }
         this._reset();
         this._isLerping = true;
         this._onComplete = onComplete;
@@ -224,9 +230,10 @@ export class SimpleAnimationBase extends Component {
      * @private
      */
     _notifyComplete() {
-        if (this._onComplete) {
-            this._onComplete();
-        }
+        // Detach first, so a callback that restarts the animation keeps its new callback.
+        const onComplete = this._onComplete;
+        this._onComplete = undefined;
+        onComplete?.();
     }
     /**
      * Override this method in derived classes to implement specific animation behavior

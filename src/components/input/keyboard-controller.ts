@@ -5,12 +5,16 @@ import {InputManager, KeyEventType, KeyType} from './InputManager.js';
  * Component that handles keyboard input and converts it to a standardized input format.
  * Works with the InputManager to provide unified input handling across different devices.
  *
- * This component implements a state machine for keyboard input:
- * - Pressed: Initial state when a key is first pressed
- * - Down: Key has been pressed for one frame
- * - StayDown: Key continues to be pressed
- * - Up: Key has been released
- * - None: Key is not being interacted with
+ * Each action (KeyType) reports one state per update, following ADR-0004:
+ * - Triggered: the first update after the action was pressed
+ * - Pressed: every following update while any of its keys is held
+ * - Released: the first update after its last key was released
+ * - None: afterwards
+ *
+ * An action stays held while any of its physical keys is down, so releasing `KeyW` while
+ * `ArrowUp` is still held keeps Up pressed. A press and release that both happen between
+ * two updates still reports Triggered, then Released. Losing window focus releases every
+ * key, and deactivating the component clears its actions to None.
  *
  * Usage:
  * Add this component to an object in your scene. Only one instance should exist.
@@ -54,9 +58,14 @@ export class KeyboardController extends Component {
         [KeyType.Back, this._escapeCodes],
     ]);
 
-    private _pressedKeys: {
-        [key in KeyType]?: KeyboardController.KeyPressState;
-    } = {};
+    /** Physical key codes currently held, per action */
+    private readonly _heldCodes = new Map<KeyType, Set<string>>();
+
+    /** Actions that received a new key press since the last update */
+    private readonly _pressedSinceUpdate = new Set<KeyType>();
+
+    /** The state last reported to the InputManager, per action */
+    private readonly _reported = new Map<KeyType, KeyEventType>();
 
     /**
      * Initialize the component and setup the singleton instance
@@ -85,42 +94,30 @@ export class KeyboardController extends Component {
     }
 
     /**
-     * Process the keyboard states each frame and update the InputManager.
-     * Implements the state machine for key presses:
-     * Pressed -> Down -> StayDown (stays in this state until released)
-     * Up -> None (key is removed from tracking)
+     * Reports one state per action to the InputManager (see the class description).
      *
      * @param delta Time since last frame in seconds
      */
     update(delta: number): void {
-        const toBeDeleted: KeyType[] = [];
-        for (const key in this._pressedKeys) {
-            if (this._pressedKeys.hasOwnProperty(key)) {
-                const keyType = Number(key) as KeyType;
-                const keyState = this._pressedKeys[keyType];
+        for (const keyType of this._keyboardMap.keys()) {
+            const held = (this._heldCodes.get(keyType)?.size ?? 0) > 0;
+            const pressed = this._pressedSinceUpdate.has(keyType);
+            const previous = this._reported.get(keyType) ?? KeyEventType.None;
+            const wasDown =
+                previous === KeyEventType.Triggered || previous === KeyEventType.Pressed;
 
-                if (keyState === KeyboardController.KeyPressState.Pressed) {
-                    // First frame of press - trigger initial event
-                    this._inputManager.recordKey(keyType, KeyEventType.Triggered);
-                    this._pressedKeys[keyType] = KeyboardController.KeyPressState.Down;
-                } else if (keyState === KeyboardController.KeyPressState.Down) {
-                    // Second frame of press - switch to continuous press
-                    this._inputManager.recordKey(keyType, KeyEventType.Pressed);
-                    this._pressedKeys[keyType] = KeyboardController.KeyPressState.StayDown;
-                } else if (keyState === KeyboardController.KeyPressState.Up) {
-                    // Key was released - send release event and mark for cleanup
-                    this._inputManager.recordKey(keyType, KeyEventType.Released);
-                    toBeDeleted.push(keyType);
-                    this._pressedKeys[keyType] = KeyboardController.KeyPressState.None;
-                }
-                // StayDown state doesn't need any processing - it remains in this state
+            let next: KeyEventType;
+            if (wasDown) {
+                next = held ? KeyEventType.Pressed : KeyEventType.Released;
+            } else if (held || pressed) {
+                next = KeyEventType.Triggered;
+            } else {
+                next = KeyEventType.None;
             }
-        }
 
-        // Clean up released keys
-        toBeDeleted.forEach((keyType) => {
-            delete this._pressedKeys[keyType];
-        });
+            this._report(keyType, next);
+        }
+        this._pressedSinceUpdate.clear();
     }
 
     /**
@@ -129,14 +126,34 @@ export class KeyboardController extends Component {
     onActivate(): void {
         window.addEventListener('keydown', this._onKeyDown);
         window.addEventListener('keyup', this._onKeyUp);
+        window.addEventListener('blur', this._onBlur);
     }
 
     /**
-     * Remove event listeners when component is deactivated
+     * Remove event listeners and clear all actions when component is deactivated
      */
     onDeactivate(): void {
         window.removeEventListener('keydown', this._onKeyDown);
         window.removeEventListener('keyup', this._onKeyUp);
+        window.removeEventListener('blur', this._onBlur);
+
+        // update() does not run while inactive, so clear the reported state now.
+        this._heldCodes.clear();
+        this._pressedSinceUpdate.clear();
+        for (const keyType of this._keyboardMap.keys()) {
+            this._report(keyType, KeyEventType.None);
+        }
+    }
+
+    /**
+     * Records a state with the InputManager when it changed.
+     */
+    private _report(keyType: KeyType, state: KeyEventType): void {
+        if ((this._reported.get(keyType) ?? KeyEventType.None) === state) {
+            return;
+        }
+        this._reported.set(keyType, state);
+        this._inputManager?.recordKey(keyType, state);
     }
 
     /**
@@ -159,11 +176,19 @@ export class KeyboardController extends Component {
      */
     private _onKeyDown = (event: KeyboardEvent): void => {
         const keyType = this._getTypeFromCode(event.code);
-        if (keyType === undefined || this._pressedKeys[keyType]) {
-            /* key was already pressed or not mapped */
+        if (keyType === undefined) {
             return;
         }
-        this._pressedKeys[keyType] = KeyboardController.KeyPressState.Pressed;
+        let codes = this._heldCodes.get(keyType);
+        if (!codes) {
+            codes = new Set();
+            this._heldCodes.set(keyType, codes);
+        }
+        if (!codes.has(event.code)) {
+            // A new physical press; auto-repeat events for a held key are ignored.
+            codes.add(event.code);
+            this._pressedSinceUpdate.add(keyType);
+        }
     };
 
     /**
@@ -172,13 +197,16 @@ export class KeyboardController extends Component {
      */
     private _onKeyUp = (event: KeyboardEvent): void => {
         const keyType = this._getTypeFromCode(event.code);
-        if (
-            keyType !== undefined &&
-            this._pressedKeys[keyType] &&
-            this._pressedKeys[keyType] !== KeyboardController.KeyPressState.Up
-        ) {
-            this._pressedKeys[keyType] = KeyboardController.KeyPressState.Up;
+        if (keyType !== undefined) {
+            this._heldCodes.get(keyType)?.delete(event.code);
         }
+    };
+
+    /**
+     * Releases every key when the window loses focus, since key up events will not arrive.
+     */
+    private _onBlur = (): void => {
+        this._heldCodes.clear();
     };
 
     /**
@@ -194,6 +222,7 @@ export class KeyboardController extends Component {
 export namespace KeyboardController {
     /**
      * States a key can be in during processing
+     * @deprecated No longer used by KeyboardController; kept for compatibility.
      */
     export enum KeyPressState {
         /** Key is not being tracked */
@@ -210,6 +239,7 @@ export namespace KeyboardController {
 
     /**
      * Type definition for tracking all key states
+     * @deprecated No longer used by KeyboardController; kept for compatibility.
      */
     export type KeyStates = {
         [key in KeyType]?: KeyPressState;

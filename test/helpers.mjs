@@ -28,3 +28,33 @@ export function runWithDeadline(source, timeoutMs = 2000) {
 export function distUrl(relative) {
     return new URL(`../dist/${relative}`, import.meta.url).href;
 }
+
+/**
+ * Constructs a Wonderland component without a running engine. Field initializers and
+ * property defaults run; engine-backed getters such as `object`, `engine`, `active` and
+ * `isDestroyed` are replaced by the values in `overrides`.
+ */
+export function makeComponent(ComponentClass, overrides = {}) {
+    const component = new ComponentClass({}, 0, 0);
+    const defaults = {active: true, isDestroyed: false};
+    for (const [key, value] of Object.entries({...defaults, ...overrides})) {
+        Object.defineProperty(component, key, {value, writable: true, configurable: true});
+    }
+    return component;
+}
+
+/** A minimal Object3D stand-in for wlUtils.setActive and transform reads. */
+export function makeObject() {
+    return {
+        active: false,
+        children: [],
+        getComponents: () => [],
+        getPositionWorld: () => [0, 0, 0],
+        getRotationWorld: () => [0, 0, 0, 1],
+    };
+}
+
+/** Lets pending promise callbacks run. */
+export function flushPromises() {
+    return new Promise((resolve) => setImmediate(resolve));
+}

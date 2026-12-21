@@ -4,12 +4,16 @@ import { KeyType } from './InputManager.js';
  * Component that handles keyboard input and converts it to a standardized input format.
  * Works with the InputManager to provide unified input handling across different devices.
  *
- * This component implements a state machine for keyboard input:
- * - Pressed: Initial state when a key is first pressed
- * - Down: Key has been pressed for one frame
- * - StayDown: Key continues to be pressed
- * - Up: Key has been released
- * - None: Key is not being interacted with
+ * Each action (KeyType) reports one state per update, following ADR-0004:
+ * - Triggered: the first update after the action was pressed
+ * - Pressed: every following update while any of its keys is held
+ * - Released: the first update after its last key was released
+ * - None: afterwards
+ *
+ * An action stays held while any of its physical keys is down, so releasing `KeyW` while
+ * `ArrowUp` is still held keeps Up pressed. A press and release that both happen between
+ * two updates still reports Triggered, then Released. Losing window focus releases every
+ * key, and deactivating the component clears its actions to None.
  *
  * Usage:
  * Add this component to an object in your scene. Only one instance should exist.
@@ -32,7 +36,12 @@ export declare class KeyboardController extends Component {
     private readonly _spaceCodes;
     private readonly _escapeCodes;
     private readonly _keyboardMap;
-    private _pressedKeys;
+    /** Physical key codes currently held, per action */
+    private readonly _heldCodes;
+    /** Actions that received a new key press since the last update */
+    private readonly _pressedSinceUpdate;
+    /** The state last reported to the InputManager, per action */
+    private readonly _reported;
     /**
      * Initialize the component and setup the singleton instance
      */
@@ -43,10 +52,7 @@ export declare class KeyboardController extends Component {
      */
     start(): void;
     /**
-     * Process the keyboard states each frame and update the InputManager.
-     * Implements the state machine for key presses:
-     * Pressed -> Down -> StayDown (stays in this state until released)
-     * Up -> None (key is removed from tracking)
+     * Reports one state per action to the InputManager (see the class description).
      *
      * @param delta Time since last frame in seconds
      */
@@ -56,9 +62,13 @@ export declare class KeyboardController extends Component {
      */
     onActivate(): void;
     /**
-     * Remove event listeners when component is deactivated
+     * Remove event listeners and clear all actions when component is deactivated
      */
     onDeactivate(): void;
+    /**
+     * Records a state with the InputManager when it changed.
+     */
+    private _report;
     /**
      * Maps a keyboard code to the corresponding input type
      * @param code The keyboard code to check
@@ -76,6 +86,10 @@ export declare class KeyboardController extends Component {
      */
     private _onKeyUp;
     /**
+     * Releases every key when the window loses focus, since key up events will not arrive.
+     */
+    private _onBlur;
+    /**
      * Clean up when component is destroyed
      */
     onDestroy(): void;
@@ -83,6 +97,7 @@ export declare class KeyboardController extends Component {
 export declare namespace KeyboardController {
     /**
      * States a key can be in during processing
+     * @deprecated No longer used by KeyboardController; kept for compatibility.
      */
     enum KeyPressState {
         /** Key is not being tracked */
@@ -98,6 +113,7 @@ export declare namespace KeyboardController {
     }
     /**
      * Type definition for tracking all key states
+     * @deprecated No longer used by KeyboardController; kept for compatibility.
      */
     type KeyStates = {
         [key in KeyType]?: KeyPressState;

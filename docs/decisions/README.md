@@ -25,3 +25,4 @@ one's status to `superseded by [ADR-NNNN](NNNN-title.md)`.
 | [0001](0001-record-architectural-decisions.md) | Record architectural decisions as MADR files | accepted | 2026-12-20 |
 | [0002](0002-overlapping-fades-reverse-from-current-alpha.md) | An opposite fade cancels the running fade and reverses from the current alpha | accepted | 2026-12-20 |
 | [0003](0003-stopping-a-coroutine-runs-its-finally-blocks.md) | `stopCoroutine` calls the generator's `return()` so `finally` blocks run | accepted | 2026-12-20 |
+| [0004](0004-keyboard-actions-report-one-state-per-update.md) | Keyboard actions report one state per update, cleared to None after Released | accepted | 2026-12-20 |

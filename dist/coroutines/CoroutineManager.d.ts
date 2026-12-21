@@ -22,7 +22,8 @@ import { Coroutine } from './Coroutine.js';
  *    this.coroutineManager.update(deltaTime);
  * }
  *
- * To remove the coroutine, call stopCoroutine with the id.
+ * To remove the coroutine, call stopCoroutine with the id. This runs the generator's
+ * `finally` blocks.
  * ```typescript
  * this.coroutineManager.stopCoroutine(id);
  * ```
@@ -31,6 +32,11 @@ export declare class CoroutineManager {
     private coroutines;
     private nextId;
     addCoroutine(coroutine: Coroutine): number;
+    /**
+     * Stops a coroutine and removes it. The generator's `return()` is called, so its
+     * `finally` blocks run (ADR-0003); see {@link Coroutine.stop}. Unknown or finished ids
+     * are ignored. The coroutine is removed even if a `finally` block throws.
+     */
     stopCoroutine(id: number): void;
     /**
      * Advances every coroutine that was running when the update started. Coroutines

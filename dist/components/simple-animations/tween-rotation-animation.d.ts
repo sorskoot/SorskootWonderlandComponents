@@ -1,10 +1,12 @@
 import { SimpleAnimationBase } from './simple-animation-base.js';
 /**
- * Component for animating an object's position between two points
+ * Component for animating an object's rotation between two Euler offsets
  *
- * This component extends SimpleAnimationBase to animate an object's position
- * from a starting position plus an offset (from) to a starting position plus
- * another offset (to). The starting position is captured when the component starts.
+ * This component extends SimpleAnimationBase to animate an object's local rotation from
+ * its starting rotation plus an offset (from) to its starting rotation plus another
+ * offset (to). Offsets are Euler angles in degrees, applied in the object's local frame
+ * after the starting rotation, which is captured when the component starts. Euler
+ * angles are interpolated, so offsets of 360 degrees or more produce full turns.
  */
 export declare class TweenRotationAnimation extends SimpleAnimationBase {
     static TypeName: string;
