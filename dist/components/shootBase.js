@@ -19,13 +19,15 @@ export class ShootBase extends Component {
     static TypeName = 'shoot-base';
     haptics = true;
     handedness = 0;
-    /**
-     * True while a `select` listener is attached to the current XR session.
-     * @deprecated Read-only status; setting it has no effect.
-     */
-    initialized = false;
     /** The session the select listener is attached to */
     _session = null;
+    /**
+     * True while a `select` listener is attached to the current XR session.
+     * @deprecated Read-only status derived from the bound session; it can no longer be set.
+     */
+    get initialized() {
+        return this._session !== null;
+    }
     start() {
         // onXRSessionStart retains the current session, so this also binds immediately
         // when a session is already running.
@@ -52,7 +54,6 @@ export class ShootBase extends Component {
         this._unbind();
         session.addEventListener('select', this._onSelect);
         this._session = session;
-        this.initialized = true;
     };
     _onSessionEnd = () => {
         this._unbind();
@@ -73,7 +74,6 @@ export class ShootBase extends Component {
     _unbind() {
         this._session?.removeEventListener('select', this._onSelect);
         this._session = null;
-        this.initialized = false;
     }
 }
 __decorate([

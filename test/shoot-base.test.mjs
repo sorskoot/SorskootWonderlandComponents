@@ -81,3 +81,17 @@ test('a controller without haptic actuators still shoots', () => {
     assert.doesNotThrow(() => session.select('right', undefined));
     assert.equal(shots(), 2);
 });
+
+test('initialized reflects the bound session and cannot be set', () => {
+    const {shooter, engine} = createShooter();
+    assert.equal(shooter.initialized, false);
+    const session = createSession();
+    engine.onXRSessionStart.notify(session, 'immersive-vr');
+    assert.equal(shooter.initialized, true);
+    assert.throws(() => {
+        shooter.initialized = false;
+    }, TypeError);
+    assert.equal(shooter.initialized, true);
+    engine.onXRSessionEnd.notify();
+    assert.equal(shooter.initialized, false);
+});

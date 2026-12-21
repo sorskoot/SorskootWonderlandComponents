@@ -52,7 +52,8 @@ These change behavior that existing code may depend on:
 - **Animation duration:** `startLerp` throws when `duration` is not greater than 0.
 - **Keyboard states:** after Released, an action reads None on the next update.
   `InputManager.recordKey` accepts `None` to clear a key (ADR-0004).
-- **`ShootBase.initialized`** is now a read-only status and is deprecated.
+- **`ShootBase.initialized`** is now a deprecated, read-only getter that reports whether a
+  session listener is attached. Assigning it throws a `TypeError`.
 - `cbor2` moved from devDependencies to dependencies.
 
 ### Added

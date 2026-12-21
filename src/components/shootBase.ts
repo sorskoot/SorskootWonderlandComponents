@@ -20,14 +20,16 @@ export class ShootBase extends Component {
     @property.enum(['Left', 'Right'])
     handedness: number = 0;
 
-    /**
-     * True while a `select` listener is attached to the current XR session.
-     * @deprecated Read-only status; setting it has no effect.
-     */
-    initialized: boolean = false;
-
     /** The session the select listener is attached to */
     private _session: XRSession | null = null;
+
+    /**
+     * True while a `select` listener is attached to the current XR session.
+     * @deprecated Read-only status derived from the bound session; it can no longer be set.
+     */
+    get initialized(): boolean {
+        return this._session !== null;
+    }
 
     start() {
         // onXRSessionStart retains the current session, so this also binds immediately
@@ -59,7 +61,6 @@ export class ShootBase extends Component {
         this._unbind();
         session.addEventListener('select', this._onSelect);
         this._session = session;
-        this.initialized = true;
     };
 
     private _onSessionEnd = (): void => {
@@ -83,6 +84,5 @@ export class ShootBase extends Component {
     private _unbind(): void {
         this._session?.removeEventListener('select', this._onSelect);
         this._session = null;
-        this.initialized = false;
     }
 }

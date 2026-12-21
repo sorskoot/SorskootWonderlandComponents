@@ -11,13 +11,13 @@ export declare class ShootBase extends Component {
     static TypeName: string;
     haptics: boolean;
     handedness: number;
-    /**
-     * True while a `select` listener is attached to the current XR session.
-     * @deprecated Read-only status; setting it has no effect.
-     */
-    initialized: boolean;
     /** The session the select listener is attached to */
     private _session;
+    /**
+     * True while a `select` listener is attached to the current XR session.
+     * @deprecated Read-only status derived from the bound session; it can no longer be set.
+     */
+    get initialized(): boolean;
     start(): void;
     onDestroy(): void;
     pulse(gamepad: Gamepad | undefined): void;
